@@ -1,0 +1,2053 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ELEMENTA · 水 · 火 · 木</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #05070d; overflow: hidden; }
+  body {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; font: 12px/1.5 "Segoe UI", system-ui, sans-serif; color: #5d6b84;
+    user-select: none;
+  }
+  #stage {
+    position: relative; line-height: 0;
+    box-shadow: 0 0 0 1px #1d2740, 0 30px 70px -24px #000;
+  }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  /* ══ UI 层：全部文字都在这里，画布上不写任何字 ══ */
+  #ui {
+    position: absolute; inset: 0; pointer-events: none;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, "Courier New",
+                 "Microsoft YaHei", "PingFang SC", monospace;
+    font-weight: 700; letter-spacing: .06em; line-height: 1;
+    color: #cfd8ff;
+    text-shadow: 0 calc(var(--s) * 1px) 0 rgba(0, 0, 0, .7);
+  }
+
+  /* ── 顶部 HUD ── */
+  #hud {
+    position: absolute; left: calc(var(--s) * 5px); right: calc(var(--s) * 5px);
+    top: calc(var(--s) * 4px);
+    display: flex; justify-content: space-between;
+    font-size: calc(var(--s) * 6px);
+    opacity: 0; transition: opacity .2s;
+  }
+  #hud.on { opacity: 1; }
+  #hud .g { display: flex; gap: calc(var(--s) * 6px); }
+  #hud .lv { color: #7d8cb0; }
+  #hud .coin { color: #ffd166; }
+  #hud .time { color: #9fb4d8; }
+  #hud .death { color: #8b7aa0; }
+
+  /* ── 元素槽 ── */
+  #slot {
+    position: absolute; left: calc(var(--s) * 5px); bottom: calc(var(--s) * 5px);
+    display: flex; align-items: center; gap: calc(var(--s) * 2.5px);
+    padding: calc(var(--s) * 1.5px) calc(var(--s) * 3.5px);
+    background: rgba(6, 10, 20, .9);
+    border: 2px solid #2a3552;
+    box-shadow: 0 calc(var(--s) * 1px) 0 rgba(0, 0, 0, .5);
+    font-size: calc(var(--s) * 6.5px);
+    transition: border-color .2s;
+  }
+  #slot i {
+    width: calc(var(--s) * 4px); height: calc(var(--s) * 4px);
+    background: #2b3550;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .08) inset;
+    transition: background .2s, box-shadow .2s;
+  }
+  #slot.on { border-color: var(--c); }
+  #slot.on i { background: var(--c); box-shadow: 0 0 calc(var(--s) * 3px) var(--c); }
+  #slot b { font-weight: 700; color: #8ea0c4; }
+  #slot.on b { color: var(--c); }
+
+  /* ── 底部提示 ── */
+  #prompt {
+    position: absolute; left: 50%; bottom: calc(var(--s) * 6px);
+    transform: translateX(-50%);
+    display: flex; align-items: center; gap: calc(var(--s) * 2.5px);
+    padding: calc(var(--s) * 1.5px) calc(var(--s) * 3.5px);
+    background: rgba(6, 10, 20, .92);
+    border: 2px solid #33406a;
+    box-shadow: 0 calc(var(--s) * 1px) 0 rgba(0, 0, 0, .5);
+    font-size: calc(var(--s) * 6.5px); white-space: nowrap;
+    opacity: 0; transition: opacity .15s;
+  }
+  #prompt.show { opacity: 1; }
+  #prompt .k {
+    display: inline-block; padding: 0 calc(var(--s) * 1.6px);
+    background: #7fe6f2; color: #04121a;
+    box-shadow: 0 calc(var(--s) * 1px) 0 #2a6b78;
+    font-size: calc(var(--s) * 6px); line-height: 1.45;
+    text-shadow: none;
+  }
+  #prompt .t { color: #cfd8ff; }
+  #prompt .a { color: #ffd166; }
+
+  /* ── 关卡开场 ── */
+  #intro {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-start;
+    padding-top: calc(var(--s) * 40px);
+    gap: calc(var(--s) * 1.5px);
+    opacity: 0; transition: opacity .5s;
+  }
+  #intro.show { opacity: 1; }
+  #intro h1 {
+    margin: 0; font-size: calc(var(--s) * 13px); letter-spacing: .16em; color: #eaf1ff;
+    text-shadow: 0 calc(var(--s) * 2px) 0 #16233c;
+  }
+  #intro p {
+    margin: 0; font-size: calc(var(--s) * 6px); font-weight: 400; color: #9db0cd;
+  }
+
+  /* ── 标题画面 ── */
+  #title {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(5, 8, 15, .8);
+    opacity: 0; transition: opacity .3s;
+  }
+  #title.on { opacity: 1; }
+  #title .card {
+    display: flex; flex-direction: column; align-items: center;
+    gap: calc(var(--s) * 2.2px);
+    padding: calc(var(--s) * 7px) calc(var(--s) * 13px);
+    background: #0b1120;
+    border: 2px solid #26324f;
+    box-shadow: 0 calc(var(--s) * 2px) 0 #04070d;
+  }
+  #title .dots { display: flex; gap: calc(var(--s) * 4px); margin-bottom: calc(var(--s) * 1px); }
+  #title .dots i { width: calc(var(--s) * 3px); height: calc(var(--s) * 3px); display: block; }
+  #title h1 {
+    margin: 0; padding-left: .18em;
+    font-size: calc(var(--s) * 18px); letter-spacing: .18em; color: #eaf1ff;
+    text-shadow: 0 calc(var(--s) * 2px) 0 #16233c;
+  }
+  #title p {
+    margin: 0; font-size: calc(var(--s) * 6px); font-weight: 400;
+    color: #8ea0c4; letter-spacing: .08em;
+  }
+  #title .start {
+    margin-top: calc(var(--s) * 2px);
+    font-size: calc(var(--s) * 7px); color: #ffd166;
+    animation: blink 1.6s ease-in-out infinite;
+  }
+  #title .keys {
+    font-size: calc(var(--s) * 5px); font-weight: 400; color: #54617f; letter-spacing: .04em;
+  }
+  #title .levels {
+    display: flex; gap: calc(var(--s) * 1.4px);
+    margin-top: calc(var(--s) * 1.6px);
+    pointer-events: auto;
+  }
+  #title .levels b {
+    font-size: calc(var(--s) * 4.6px); font-weight: 600; letter-spacing: .02em;
+    padding: calc(var(--s) * .9px) calc(var(--s) * 1.5px);
+    border: 1px solid #202b47; background: #0c1322; color: #5f6f92;
+    cursor: pointer; white-space: nowrap;
+    transition: color .12s, border-color .12s, background .12s;
+  }
+  #title .levels b:hover { color: #9fb4d8; border-color: #33406a; }
+  #title .levels b.on {
+    color: #eaf7ff; border-color: #7fe6f2; background: #12283a;
+    box-shadow: 0 calc(var(--s) * 1px) 0 #08202c;
+  }
+  #title .lvintro {
+    margin: 0; font-size: calc(var(--s) * 5.6px); font-weight: 400; color: #8ea0c4;
+    min-height: calc(var(--s) * 6px);
+  }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+  /* ── 过关 / 通关 ── */
+  #banner {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: calc(var(--s) * 2.5px);
+    background: rgba(5, 8, 15, .74);
+    opacity: 0; transition: opacity .25s;
+  }
+  #banner.on { opacity: 1; }
+  #banner h1 {
+    margin: 0; padding-left: .16em;
+    font-size: calc(var(--s) * 15px); letter-spacing: .16em;
+  }
+  #banner.clear h1 { color: #6fd6a4; text-shadow: 0 calc(var(--s) * 2px) 0 #10301f; }
+  #banner.win h1 { color: #ffd166; text-shadow: 0 calc(var(--s) * 2px) 0 #3a2a08; }
+  #banner p {
+    margin: 0; font-size: calc(var(--s) * 6px); font-weight: 400; color: #9fb4d8;
+  }
+
+  #hint { letter-spacing: .04em; color: #55627d; }
+  kbd {
+    display: inline-block; padding: 1px 5px; margin: 0 1px;
+    border: 1px solid #2a3552; border-bottom-width: 2px;
+    background: #111827; color: #93a3c4; font: 11px/1.4 ui-monospace, monospace;
+  }
+
+  /* ══ 视觉打磨：统一面板、层次和点缀 ══ */
+  /* 顶部 HUD 变成两个小胶囊，压在任何背景上都读得清 */
+  #hud { top: calc(var(--s) * 5px); }
+  #hud .g {
+    padding: calc(var(--s) * 1.3px) calc(var(--s) * 2.8px);
+    background: rgba(6, 10, 20, .74);
+    border: 1px solid rgba(51, 64, 106, .55);
+    box-shadow: 0 calc(var(--s) * 1px) 0 rgba(0, 0, 0, .45);
+  }
+  #hud .lv { color: #90a3cb; }
+  #hud .time { color: #b9c9e8; }
+
+  /* 元素槽：左边加一条竖色条，一眼看出装了什么 */
+  #slot { padding-left: calc(var(--s) * 2.6px); border-left-width: 3px; }
+  #slot:not(.on) i { opacity: .55; }
+
+  /* 提示条：键帽更实，文字更亮 */
+  #prompt { border-color: #3b4a78; }
+  #prompt .a { letter-spacing: 0; }
+
+  /* 标题卡：加一条顶部高光，整体更有"物件感" */
+  #title .card {
+    position: relative;
+    padding-top: calc(var(--s) * 8px);
+  }
+  #title .card::before {
+    content: '';
+    position: absolute; left: 0; right: 0; top: 0; height: 2px;
+    background: linear-gradient(90deg, #4db8ff, #ff8a3d, #6ec96b);
+    opacity: .85;
+  }
+  #title h1 { text-shadow: 0 calc(var(--s) * 2px) 0 #16233c, 0 0 calc(var(--s) * 12px) rgba(127, 230, 242, .25); }
+  #title .dots i { box-shadow: 0 0 calc(var(--s) * 4px) currentColor; }
+  /* 关卡选择做成连排的分段控件 */
+  #title .levels { gap: 0; margin-top: calc(var(--s) * 2px); }
+  #title .levels b {
+    border: 1px solid #26324f; border-right-width: 0;
+    background: #0a1120;
+  }
+  #title .levels b:last-child { border-right-width: 1px; }
+  #title .levels b.on {
+    background: #16354a; border-color: #7fe6f2; color: #eaf7ff;
+    box-shadow: inset 0 0 0 1px rgba(127, 230, 242, .35);
+  }
+
+  /* 开场字幕：等级数字用强调色，副标题压一条细线 */
+  #intro h1 { color: #eaf1ff; }
+  #intro p {
+    padding-top: calc(var(--s) * 1.4px);
+    border-top: 1px solid rgba(127, 230, 242, .35);
+  }
+
+  /* 过关 / 通关：从裸文字改成一块牌子 */
+  #banner::before {
+    content: '';
+    position: absolute; left: 50%; top: 50%;
+    width: calc(var(--s) * 150px); height: calc(var(--s) * 48px);
+    transform: translate(-50%, -50%);
+    background: rgba(8, 12, 22, .9);
+    border: 1px solid #26324f;
+    box-shadow: 0 calc(var(--s) * 2px) 0 rgba(0, 0, 0, .5);
+  }
+  #banner h1, #banner p { position: relative; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="ui">
+      <div id="hud">
+        <div class="g">
+          <span class="lv" id="hud-lv">LV 01</span>
+          <span class="coin" id="hud-coin">0/0</span>
+        </div>
+        <div class="g">
+          <span class="time" id="hud-time">00:00</span>
+          <span class="death" id="hud-death">D 0</span>
+        </div>
+      </div>
+
+      <div id="slot"><i></i><b>空</b></div>
+
+      <div id="prompt"><span class="k">E</span><span class="t"></span><span class="a"></span></div>
+
+      <div id="intro"><h1></h1><p></p></div>
+
+      <div id="title">
+        <div class="card">
+          <div class="dots">
+            <i style="background:#4db8ff"></i>
+            <i style="background:#ff8a3d"></i>
+            <i style="background:#6ec96b"></i>
+          </div>
+          <h1>ELEMENTA</h1>
+          <p>汲取水 · 火 · 木，改变世界</p>
+          <div class="levels" id="levels"></div>
+          <p class="lvintro" id="lvintro"></p>
+          <div class="start">按 SPACE 开始</div>
+          <div class="keys">← → 选关　A D 移动　SPACE 跳　E 汲取　Q 释放</div>
+        </div>
+      </div>
+
+      <div id="banner"><h1></h1><p></p></div>
+    </div>
+  </div>
+  <div id="hint">
+    <kbd>A</kbd><kbd>D</kbd> 移动 · <kbd>Space</kbd> 跳 · <kbd>E</kbd> 汲取元素 · <kbd>Q</kbd> 释放 · <kbd>R</kbd> 重来 · <kbd>M</kbd> 静音
+  </div>
+
+<script>
+(() => {
+'use strict';
+
+const W = 320, H = 176, TILE = 16;
+
+/* ═══════════════════════════════════════════════════════════════
+   瓦片
+   ═══════════════════════════════════════════════════════════════ */
+const T = {
+  EMPTY: 0, GROUND: 1, ROCK: 2, TREE: 3,
+  LAVA: 4, WATER: 5, VOID: 6, LILY: 7,
+  STUMP: 8, SLOPE_R: 9, SLOPE_L: 10,
+};
+const SOLID   = new Set([T.GROUND, T.ROCK, T.TREE, T.LILY, T.LAVA]);
+const DEADLY  = new Set([T.LAVA]);                // 碰到就死
+const SWIMMABLE = new Set([T.WATER]);             // 能进去游，但要憋气
+const SLOPES  = new Set([T.SLOPE_R, T.SLOPE_L]);
+const SOURCE_OF = {
+  [T.TREE]: 'wood', [T.LAVA]: 'fire', [T.WATER]: 'water',
+};
+const CH2TILE = {
+  '.': T.EMPTY, '#': T.GROUND, 'R': T.ROCK, 'T': T.TREE,
+  'L': T.LAVA, 'U': T.WATER, 'V': T.VOID,
+  '/': T.SLOPE_R, '\\': T.SLOPE_L,
+};
+
+/* ═══════════════════════════════════════════════════════════════
+   元素
+   ═══════════════════════════════════════════════════════════════ */
+const ELEM = {
+  fire:  { name: '火', color: '#ff8a3d', light: '#ffd166', dark: '#8f2d0a' },
+  water: { name: '水', color: '#4db8ff', light: '#a8e0ff', dark: '#124a80' },
+  wood:  { name: '木', color: '#6ec96b', light: '#b3e88a', dark: '#22582a' },
+};
+
+/* ═══════════════════════════════════════════════════════════════
+   手感参数
+   ═══════════════════════════════════════════════════════════════ */
+const GRAVITY   = 1400;
+const MAXFALL   = 520;
+const ACCEL     = 1000;
+const AIR_ACCEL = 780;
+const FRICTION  = 1300;
+const MAXSPEED  = 128;
+const JUMP      = 400;      // 跳跃高度 ≈ 55px（3.5 格）
+const JUMP_CUT  = 0.42;
+const COYOTE    = 0.09;
+const JUMP_BUF  = 0.11;
+const REACH_SRC = 46;       // 汲取半径
+const REACH_CAST = 58;      // 释放半径
+const BREATH_TIME = 7;      // 一口气能憋多少秒
+const FLAME_LIFE = 0.55;    // 一口火喷多久
+const FLAME_REACH = 96;     // 火舌最大长度
+
+/* ═══════════════════════════════════════════════════════════════
+   关卡
+   用矩形填充描述：{ t:类型, x:[起,止], y:[起,止] }
+   ═══════════════════════════════════════════════════════════════ */
+const LEVELS = [
+  {
+    name: '01 · 学',
+    intro: '水、火、木 —— 各试一次',
+    w: 58, h: 11,
+    fill: [
+      { t: '#', x: [0, 57], y: [7, 10] },
+      { t: '.', x: [5, 9], y: [7, 7] },
+      { t: '/', x: [4, 4], y: [7, 7] },
+      { t: 'U', x: [6, 8], y: [8, 9] },
+      { t: '\\', x: [10, 10], y: [7, 7] },
+      { t: 'L', x: [15, 19], y: [7, 7] },
+      { t: 'L', x: [24, 25], y: [7, 7] },
+      { t: 'R', x: [29, 35], y: [0, 4] },
+      { t: 'T', x: [32, 32], y: [5, 6] },
+      { t: 'T', x: [40, 40], y: [6, 6] },
+      { t: 'V', x: [44, 50], y: [7, 10] },
+    ],
+    spawn: [2, 6], goal: [55, 6],
+    coins: [[12, 6], [21, 6], [27, 6], [38, 6], [47, 4], [53, 6]],
+    monsters: [],
+  },
+  {
+    name: '02 · 一趟桥',
+    intro: '起点有火和木 —— 过了桥还得回来取火',
+    w: 72, h: 11,
+    fill: [
+      { t: '#', x: [0, 71], y: [7, 10] },
+      { t: 'L', x: [4, 5], y: [7, 7] },
+      { t: 'T', x: [9, 9], y: [6, 6] },
+      { t: 'V', x: [13, 20], y: [7, 10] },
+      { t: '.', x: [24, 28], y: [7, 7] },
+      { t: '/', x: [23, 23], y: [7, 7] },
+      { t: 'U', x: [25, 27], y: [8, 9] },
+      { t: '\\', x: [29, 29], y: [7, 7] },
+      { t: 'L', x: [34, 40], y: [7, 7] },
+      { t: 'R', x: [45, 52], y: [0, 4] },
+      { t: 'T', x: [48, 48], y: [5, 6] },
+      { t: '#', x: [58, 66], y: [5, 6] },
+    ],
+    spawn: [2, 6], goal: [62, 4],
+    coins: [[11, 6], [18, 4], [31, 6], [43, 6], [55, 6], [62, 4]],
+    monsters: [],
+  },
+  {
+    name: '03 · 回声链',
+    intro: '木在高处的死路尽头 —— 旗子只在下面',
+    w: 64, h: 11,
+    fill: [
+      { t: '#', x: [0, 63], y: [7, 10] },
+      { t: 'L', x: [4, 5], y: [7, 7] },
+      { t: '#', x: [7, 8], y: [6, 10] },
+      { t: '#', x: [9, 52], y: [3, 3] },
+      { t: 'R', x: [9, 52], y: [0, 1] },
+      { t: 'R', x: [52, 53], y: [2, 3] },
+      { t: 'T', x: [12, 12], y: [2, 2] },
+      { t: 'V', x: [15, 22], y: [7, 10] },
+      { t: '.', x: [25, 29], y: [7, 7] },
+      { t: '/', x: [24, 24], y: [7, 7] },
+      { t: 'U', x: [26, 28], y: [8, 9] },
+      { t: '\\', x: [30, 30], y: [7, 7] },
+      { t: 'L', x: [34, 40], y: [7, 7] },
+    ],
+    spawn: [1, 6], goal: [58, 6],
+    coins: [[20, 2], [32, 6], [38, 5], [47, 2], [51, 2], [56, 6]],
+    monsters: [{ x: 44, y: 6, x0: 42, x1: 46 }],
+  },
+  {
+    name: '04 · 竖井',
+    intro: '水在楼上、火在楼下 —— 先烧铁人，再浇岩浆',
+    w: 56, h: 11,
+    fill: [
+      { t: '#', x: [0, 55], y: [8, 10] },
+      { t: '#', x: [2, 27], y: [5, 5] },
+      { t: 'L', x: [9, 10], y: [5, 5] },
+      { t: 'T', x: [13, 13], y: [3, 4] },
+      { t: '#', x: [6, 14], y: [1, 1] },
+      { t: '#', x: [5, 5], y: [3, 4] },
+      { t: 'U', x: [8, 10], y: [1, 1] },
+      { t: 'R', x: [15, 16], y: [0, 1] },
+      { t: 'V', x: [18, 25], y: [8, 10] },
+      { t: 'L', x: [28, 32], y: [8, 8] },
+    ],
+    spawn: [3, 4], goal: [46, 7],
+    coins: [[16, 4], [20, 4], [11, 4], [23, 6], [27, 7], [36, 7], [44, 7]],
+    monsters: [{ x: 33, y: 7, x0: 33, x1: 35, h: 48 }],
+  },];
+
+const MW = 16, MH = 22;
+
+function buildLevel(def) {
+  const w = def.w, h = def.h;
+  const grid = new Uint8Array(w * h);
+  for (const f of def.fill) {
+    const t = CH2TILE[f.t];
+    for (let y = f.y[0]; y <= f.y[1]; y++) {
+      for (let x = f.x[0]; x <= f.x[1]; x++) {
+        if (x >= 0 && x < w && y >= 0 && y < h) grid[y * w + x] = t;
+      }
+    }
+  }
+  const lv = {
+    name: def.name, intro: def.intro, w, h, grid,
+    coins: (def.coins || []).map(([x, y]) => ({
+      x: x * TILE + 8, y: y * TILE + 8, taken: false, t: Math.random() * 6,
+    })),
+    spawn: { x: def.spawn[0] * TILE + 3, y: def.spawn[1] * TILE + 2 },
+    goal: { x: def.goal[0] * TILE, y: def.goal[1] * TILE, w: TILE, h: TILE },
+    monsters: (def.monsters || []).map(m => {
+      const mh = m.h || MH, mw = m.w || MW;
+      return {
+      x: m.x * TILE, y: (m.y + 1) * TILE - mh, w: mw, h: mh,
+      minX: m.x0 * TILE, maxX: (m.x1 + 1) * TILE,
+      dir: Math.random() < 0.5 ? -1 : 1,
+      dead: false, seed: Math.random() * 6.28, t: 0, alpha: 1,
+      };
+    }),
+  };
+  return lv;
+}
+
+/* 调试用：把关卡还原成 ASCII */
+function levelToAscii(lv) {
+  const back = {};
+  for (const k in CH2TILE) back[CH2TILE[k]] = k;
+  back[T.WATER] = '~'; back[T.LILY] = '='; back[T.STUMP] = 'x';
+  const rows = [];
+  for (let y = 0; y < lv.h; y++) {
+    let s = '';
+    for (let x = 0; x < lv.w; x++) s += back[lv.grid[y * lv.w + x]] || '?';
+    rows.push(s);
+  }
+  return rows;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   状态
+   ═══════════════════════════════════════════════════════════════ */
+const game = {
+  state: 'title',       // title | play | dying | clear | win
+  levelIndex: 0, level: null,
+  timer: 0, totalTime: 0, deaths: 0, coinsGot: 0,
+  stateTimer: 0, introT: 99, shake: 0,
+  flame: null,
+  titleSel: 0,
+};
+
+const player = {
+  x: 0, y: 0, w: 10, h: 14,
+  vx: 0, vy: 0,
+  facing: 1, onGround: false, wasOnGround: false,
+  coyote: 0, jumpBuf: 0,
+  stretchY: 1, stretchX: 1,
+  walkT: 0, alpha: 1,
+  element: null,
+  castFlash: 0,
+  breath: 1, inWater: false, wasInWater: false,
+};
+
+const cam = { x: 0 };
+const particles = [];
+let elapsed = 0;
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const approach = (v, tg, d) => v < tg ? Math.min(v + d, tg) : Math.max(v - d, tg);
+const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+/* ═══════════════════════════════════════════════════════════════
+   DOM 引用
+   ═══════════════════════════════════════════════════════════════ */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = W; canvas.height = H;
+ctx.imageSmoothingEnabled = false;
+
+const stageEl = document.getElementById('stage');
+const hudEl = document.getElementById('hud');
+const hudLvEl = document.getElementById('hud-lv');
+const hudCoinEl = document.getElementById('hud-coin');
+const hudTimeEl = document.getElementById('hud-time');
+const hudDeathEl = document.getElementById('hud-death');
+const slotEl = document.getElementById('slot');
+const slotNameEl = slotEl.querySelector('b');
+const promptEl = document.getElementById('prompt');
+const promptKeyEl = promptEl.querySelector('.k');
+const promptTextEl = promptEl.querySelector('.t');
+const promptActEl = promptEl.querySelector('.a');
+const introEl = document.getElementById('intro');
+const introTitleEl = introEl.querySelector('h1');
+const introSubEl = introEl.querySelector('p');
+const titleEl = document.getElementById('title');
+const bannerEl = document.getElementById('banner');
+const bannerTitleEl = bannerEl.querySelector('h1');
+const bannerSubEl = bannerEl.querySelector('p');
+
+/* ── 标题画面的选关条 ── */
+const levelBarEl = document.getElementById('levels');
+const levelIntroEl = document.getElementById('lvintro');
+levelBarEl.innerHTML = LEVELS.map((l) => '<b>' + l.name + '</b>').join('');
+const levelChips = Array.from(levelBarEl.children || []);
+levelChips.forEach((el, i) => {
+  el.addEventListener('click', () => startGame(i));
+});
+
+function setTitleSel(i) {
+  game.titleSel = clamp(i | 0, 0, LEVELS.length - 1);
+  levelChips.forEach((c, k) => c.classList.toggle('on', k === game.titleSel));
+  levelIntroEl.textContent = LEVELS[game.titleSel].intro;
+}
+
+let scale = 4;
+function resize() {
+  const s = Math.min((innerWidth - 32) / W, (innerHeight - 100) / H);
+  scale = Math.max(1, Math.floor(s));
+  canvas.style.width  = (W * scale) + 'px';
+  canvas.style.height = (H * scale) + 'px';
+  stageEl.style.setProperty('--s', String(scale));
+}
+addEventListener('resize', resize);
+
+/* ═══════════════════════════════════════════════════════════════
+   瓦片查询
+   ═══════════════════════════════════════════════════════════════ */
+function tileAt(lv, tx, ty) {
+  if (tx < 0 || tx >= lv.w) return T.ROCK;
+  if (ty < 0 || ty >= lv.h) return T.EMPTY;
+  return lv.grid[ty * lv.w + tx];
+}
+function setTile(lv, tx, ty, t) {
+  if (tx < 0 || tx >= lv.w || ty < 0 || ty >= lv.h) return;
+  lv.grid[ty * lv.w + tx] = t;
+}
+const solidAt = (lv, tx, ty) => SOLID.has(tileAt(lv, tx, ty)) || shallowPool(lv, tx, ty);
+/* 只有一格深、下面悬空的水池：水面就是地面，人可以直接走上去 */
+function shallowPool(lv, tx, ty) {
+  if (tileAt(lv, tx, ty) !== T.WATER) return false;
+  const b = tileAt(lv, tx, ty + 1);
+  return b !== T.WATER && b !== T.LILY && b !== T.VOID && !SOLID.has(b);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   音效
+   ═══════════════════════════════════════════════════════════════ */
+let actx = null, muted = false;
+function audio() {
+  if (!actx) {
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+  }
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function tone(freq, dur, type, vol, delay, slideTo) {
+  if (muted) return;
+  const a = audio(); if (!a) return;
+  const t0 = a.currentTime + (delay || 0);
+  const osc = a.createOscillator(), g = a.createGain();
+  osc.type = type || 'square';
+  osc.frequency.setValueAtTime(freq, t0);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol || 0.05, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g); g.connect(a.destination);
+  osc.start(t0); osc.stop(t0 + dur + 0.03);
+}
+const sfx = {
+  jump:  () => tone(330, 0.10, 'square', 0.045, 0, 620),
+  land:  () => tone(150, 0.07, 'triangle', 0.045),
+  coin:  () => { tone(880, 0.06, 'square', 0.038); tone(1320, 0.09, 'square', 0.032, 0.055); },
+  die:   () => tone(220, 0.35, 'sawtooth', 0.05, 0, 55),
+  clear: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'square', 0.038, i * 0.07)),
+  absorb: () => { tone(520, 0.07, 'triangle', 0.05, 0, 900); tone(900, 0.10, 'triangle', 0.04, 0.06); },
+  fire:  () => { tone(300, 0.22, 'sawtooth', 0.05, 0, 90); tone(760, 0.12, 'square', 0.03, 0.02); },
+  water: () => { tone(700, 0.16, 'sine', 0.06, 0, 240); tone(400, 0.18, 'sine', 0.04, 0.08, 180); },
+  wood:  () => { tone(420, 0.12, 'triangle', 0.05, 0, 620); tone(620, 0.14, 'triangle', 0.035, 0.1, 820); },
+  monster: () => { tone(160, 0.30, 'sawtooth', 0.05, 0, 60); tone(90, 0.22, 'square', 0.04, 0.05); },
+  fail:  () => tone(180, 0.09, 'square', 0.035),
+  splash: () => { tone(520, 0.10, 'sine', 0.05, 0, 180); tone(260, 0.14, 'sine', 0.04, 0.04, 120); },
+  breathe: () => tone(740, 0.07, 'sine', 0.025, 0, 980),
+};
+
+/* ═══════════════════════════════════════════════════════════════
+   粒子
+   ═══════════════════════════════════════════════════════════════ */
+function burst(x, y, n, o) {
+  o = o || {};
+  for (let i = 0; i < n; i++) {
+    const ang = o.dir !== undefined ? o.dir + (Math.random() - 0.5) * (o.spread || 1.6)
+                                    : Math.random() * Math.PI * 2;
+    const spd = (o.speed || 70) * (0.35 + Math.random() * 0.95);
+    particles.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - (o.lift || 0),
+      life: 0, maxLife: (o.life || 0.5) * (0.6 + Math.random() * 0.7),
+      size: o.size || 1,
+      color: o.color || '#7fe6f2',
+      gravity: o.gravity === undefined ? 380 : o.gravity,
+    });
+  }
+}
+function dust(x, y, n) {
+  burst(x, y - 1, n, { dir: -Math.PI / 2, spread: 2.4, speed: 55, lift: 28, life: 0.35, color: '#9fb4d8', gravity: 240 });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   元素互动
+   ═══════════════════════════════════════════════════════════════ */
+function playerCenter() {
+  return { x: player.x + player.w / 2, y: player.y + player.h / 2 };
+}
+
+/* 找出半径内最近的可汲取源 */
+function nearestSource() {
+  const lv = game.level;
+  const c = playerCenter();
+  const r = REACH_SRC;
+  const tx0 = Math.max(0, Math.floor((c.x - r) / TILE));
+  const tx1 = Math.min(lv.w - 1, Math.floor((c.x + r) / TILE));
+  const ty0 = Math.max(0, Math.floor((c.y - r) / TILE));
+  const ty1 = Math.min(lv.h - 1, Math.floor((c.y + r) / TILE));
+  let best = null;
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const kind = SOURCE_OF[tileAt(lv, tx, ty)];
+      if (!kind) continue;
+      const d = Math.hypot(tx * TILE + 8 - c.x, ty * TILE + 8 - c.y);
+      if (d > r) continue;
+      if (!best || d < best.d) best = { kind, d, tx, ty };
+    }
+  }
+  return best;
+}
+
+/* 找出当前元素能作用的目标（水、木用；火是喷出去的，不走这套） */
+function castTarget() {
+  const el = player.element;
+  if (!el || el === 'fire') return null;
+  const lv = game.level;
+  const c = playerCenter();
+  const r = REACH_CAST;
+  let best = null;
+  const consider = (kind, x, y, label) => {
+    const d = Math.hypot(x - c.x, y - c.y);
+    if (d > r) return;
+    if (!best || d < best.d) best = { kind, x, y, d, label };
+  };
+
+  const tx0 = Math.max(0, Math.floor((c.x - r) / TILE));
+  const tx1 = Math.min(lv.w - 1, Math.floor((c.x + r) / TILE));
+  const ty0 = Math.max(0, Math.floor((c.y - r) / TILE));
+  const ty1 = Math.min(lv.h - 1, Math.floor((c.y + r) / TILE));
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const t = tileAt(lv, tx, ty);
+      const cx = tx * TILE + 8, cy = ty * TILE + 8;
+      if (el === 'water' && t === T.LAVA) consider('lava', cx, cy, '浇灭');
+      if (el === 'wood' && t === T.VOID) consider('void', cx, cy, '架桥');
+    }
+  }
+  return best;
+}
+
+const TARGET_NAME = { tree: '树木', lava: '岩浆', void: '水坑', monster: '怪物' };
+
+/* 连通块泛洪：返回同类型相邻格（上下左右） */
+function floodTiles(lv, tx, ty, type, limit) {
+  const out = [];
+  const seen = new Set();
+  const stack = [[tx, ty]];
+  while (stack.length) {
+    const [x, y] = stack.pop();
+    const k = y * lv.w + x;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (x < 0 || x >= lv.w || y < 0 || y >= lv.h) continue;
+    if (lv.grid[k] !== type) continue;
+    out.push([x, y]);
+    if (out.length > (limit || 120)) break;
+    stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  return out;
+}
+
+const TOAST_FALLBACK = {};
+
+function doAbsorb() {
+  const src = nearestSource();
+  if (!src) { sfx.fail(); return false; }
+  const kind = src.kind;
+  player.element = kind;
+  player.castFlash = 1;
+  const e = ELEM[kind];
+  sfx.absorb();
+  burst(src.tx * TILE + 8, src.ty * TILE + 8, 10, {
+    speed: 90, life: 0.5, size: 1, color: e.light, gravity: 120,
+  });
+  burst(player.x + player.w / 2, player.y + player.h / 2, 8, {
+    speed: 60, life: 0.4, size: 1, color: e.color, gravity: -60,
+  });
+  return true;
+}
+
+/* ═══ 火焰：从嘴里喷出一道锥形火舌，火舌扫到的东西才会被烧 ═══ */
+function burnTreeAt(tx, ty) {
+  const lv = game.level;
+  const cluster = floodTiles(lv, tx, ty, T.TREE);
+  if (!cluster.length) return;
+  let low = -1;
+  for (const [x, y] of cluster) {
+    setTile(lv, x, y, T.EMPTY);
+    if (y > low) low = y;
+    burst(x * TILE + 8, y * TILE + 8, 6, {
+      dir: -Math.PI / 2, spread: 2.2, speed: 110, lift: 40, life: 0.6,
+      size: 1, color: '#ff8a3d', gravity: 60,
+    });
+    burst(x * TILE + 8, y * TILE + 8, 4, {
+      speed: 40, life: 0.8, size: 1, color: '#5a5a5a', gravity: -40,
+    });
+  }
+  // 树桩留在最下面一格
+  const lowX = cluster.filter(([, y]) => y === low).map(([x]) => x);
+  for (const x of lowX) setTile(lv, x, low, T.STUMP);
+  sfx.fire();
+  game.shake = 0.35;
+}
+
+function burnMonster(m) {
+  if (m.dead) return;
+  m.dead = true; m.alpha = 1;
+  burst(m.x + m.w / 2, m.y + m.h / 2, 20, {
+    speed: 140, life: 0.7, size: 2, color: '#ff8a3d', gravity: 220,
+  });
+  sfx.monster();
+  game.shake = 0.5;
+}
+
+/* 火舌长度：沿中心射线走一遍，撞到实心就停；树不算墙，火能烧进去 */
+function flameReach(lv, mx, my, dir, maxLen) {
+  for (let d = 10; d <= maxLen; d += 8) {
+    const t = tileAt(lv, Math.floor((mx + dir * d) / TILE), Math.floor(my / TILE));
+    if (SOLID.has(t) && t !== T.TREE) return Math.max(0, d - 10);
+  }
+  return maxLen;
+}
+
+function flameOrigin() {
+  const p = player;
+  const dir = p.facing || 1;
+  const mx = p.x + p.w / 2;
+  const my = p.y + 5;
+  return { x: mx, y: my, dir, maxReach: flameReach(game.level, mx, my, dir, FLAME_REACH) };
+}
+
+function startFlame() {
+  const o = flameOrigin();
+  if (o.maxReach <= 4) return false;      // 鼻子顶着墙，喷不出来
+  game.flame = { x: o.x, y: o.y, dir: o.dir, maxReach: o.maxReach, reach: 0, t: 0 };
+  sfx.fire();
+  return true;
+}
+
+/* 锥形范围内的瓦片 */
+function tilesInCone(lv, mx, my, dir, reach) {
+  const out = [];
+  const xa = mx + (dir > 0 ? 0 : -reach), xb = mx + (dir > 0 ? reach : 0);
+  const tx0 = Math.floor(xa / TILE), tx1 = Math.floor(xb / TILE);
+  const ty0 = Math.floor((my - reach * 0.5) / TILE);
+  const ty1 = Math.floor((my + reach * 0.5) / TILE);
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const cx = tx * TILE + 8, cy = ty * TILE + 8;
+      const along = (cx - mx) * dir;
+      const perp = Math.abs(cy - my);
+      if (along < -6 || along > reach) continue;
+      if (perp > 7 + Math.max(0, along) * 0.4) continue;
+      out.push([tx, ty]);
+    }
+  }
+  return out;
+}
+
+function coneHitsRect(f, r) {
+  const dxa = (r.x - f.x) * f.dir, dxb = (r.x + r.w - f.x) * f.dir;
+  const near = Math.min(dxa, dxb), far = Math.max(dxa, dxb);
+  if (far < 0 || near > f.reach) return false;
+  const half = 7 + Math.max(0, far) * 0.4 + r.h / 2;
+  return Math.abs(r.y + r.h / 2 - f.y) <= half;
+}
+
+/* 给 UI 提示用：这一口会不会烧到东西 */
+function flameWouldHit() {
+  if (!player.element) return false;
+  const o = flameOrigin();
+  if (o.maxReach <= 4) return false;
+  const lv = game.level;
+  const f = { x: o.x, y: o.y, dir: o.dir, reach: o.maxReach };
+  for (const [tx, ty] of tilesInCone(lv, o.x, o.y, o.dir, o.maxReach)) {
+    if (tileAt(lv, tx, ty) === T.TREE) return true;
+  }
+  for (const m of lv.monsters) {
+    if (!m.dead && coneHitsRect(f, m)) return true;
+  }
+  return false;
+}
+
+function updateFlame(dt) {
+  const f = game.flame;
+  if (!f) return;
+  const p = player;
+  f.t += dt;
+  f.x = p.x + p.w / 2;          // 火舌跟着人走
+  f.y = p.y + 5;
+  f.reach = Math.min(f.maxReach, f.reach + 460 * dt);
+
+  const lv = game.level;
+  for (const [tx, ty] of tilesInCone(lv, f.x, f.y, f.dir, f.reach)) {
+    if (tileAt(lv, tx, ty) === T.TREE) burnTreeAt(tx, ty);
+  }
+  for (const m of lv.monsters) {
+    if (!m.dead && coneHitsRect(f, m)) burnMonster(m);
+  }
+
+  // 火星
+  if (Math.random() < 0.7) {
+    const along = Math.random() * f.reach;
+    burst(f.x + f.dir * along, f.y + (Math.random() - 0.5) * (6 + along * 0.8), 1, {
+      dir: -Math.PI / 2, spread: 1.4, speed: 50, lift: 20, life: 0.4,
+      size: 1, color: '#ffd166', gravity: -40,
+    });
+  }
+
+  if (f.t >= FLAME_LIFE) game.flame = null;
+}
+
+function doCast() {
+  if (!player.element) { sfx.fail(); return false; }
+  const el = player.element;
+
+  // 火是喷出去的，不需要先锁定目标
+  if (el === 'fire') {
+    if (!startFlame()) { sfx.fail(); return false; }
+    player.element = null;
+    player.castFlash = 1;
+    return true;
+  }
+
+  const tg = castTarget();
+  if (!tg) { sfx.fail(); return false; }
+
+  const lv = game.level;
+  const tx = Math.floor(tg.x / TILE), ty = Math.floor(tg.y / TILE);
+  const e = ELEM[el];
+
+  if (el === 'water') {
+    if (tg.kind === 'lava') {
+      const cluster = floodTiles(lv, tx, ty, T.LAVA);
+      for (const [x, y] of cluster) {
+        setTile(lv, x, y, T.ROCK);
+        burst(x * TILE + 8, y * TILE + 8, 7, {
+          dir: -Math.PI / 2, spread: 2.6, speed: 80, lift: 30, life: 0.7,
+          size: 1, color: '#9fd8ff', gravity: 90,
+        });
+      }
+      sfx.water();
+      game.shake = 0.3;
+    }
+  } else if (el === 'wood') {
+    if (tg.kind === 'void') {
+      const cluster = floodTiles(lv, tx, ty, T.VOID);
+      // 浮萍只浮在水面上，不会填满整条无底水坑
+      // 先算好水面那一层再统一改写，否则会边改边"看不见"上面的自己
+      const surface = cluster.filter(([x, y]) => tileAt(lv, x, y - 1) !== T.VOID);
+      for (const [x, y] of surface) {
+        setTile(lv, x, y, T.LILY);
+        burst(x * TILE + 8, y * TILE + 16, 6, {
+          dir: -Math.PI / 2, spread: 1.8, speed: 70, lift: 40, life: 0.6,
+          size: 1, color: '#b3e88a', gravity: 200,
+        });
+      }
+      sfx.wood();
+    }
+  }
+
+  player.element = null;
+  player.castFlash = 1;
+  return true;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   碰撞
+   ═══════════════════════════════════════════════════════════════ */
+function collideX(p, dx) {
+  const lv = game.level;
+  p.x += dx;
+  const ty0 = Math.floor(p.y / TILE);
+  const ty1 = Math.floor((p.y + p.h - 0.01) / TILE);
+  if (dx > 0) {
+    const tx = Math.floor((p.x + p.w - 0.01) / TILE);
+    for (let ty = ty0; ty <= ty1; ty++) {
+      if (solidAt(lv, tx, ty)) { p.x = tx * TILE - p.w; p.vx = 0; break; }
+    }
+  } else if (dx < 0) {
+    const tx = Math.floor(p.x / TILE);
+    for (let ty = ty0; ty <= ty1; ty++) {
+      if (solidAt(lv, tx, ty)) { p.x = (tx + 1) * TILE; p.vx = 0; break; }
+    }
+  }
+}
+function collideY(p, dy) {
+  const lv = game.level;
+  p.y += dy;
+  const tx0 = Math.floor(p.x / TILE);
+  const tx1 = Math.floor((p.x + p.w - 0.01) / TILE);
+  if (dy > 0) {
+    const ty = Math.floor((p.y + p.h - 0.01) / TILE);
+    for (let tx = tx0; tx <= tx1; tx++) {
+      if (solidAt(lv, tx, ty) || shallowPool(lv, tx, ty)) { p.y = ty * TILE - p.h; p.vy = 0; p.onGround = true; break; }
+    }
+  } else if (dy < 0) {
+    const ty = Math.floor(p.y / TILE);
+    for (let tx = tx0; tx <= tx1; tx++) {
+      if (solidAt(lv, tx, ty)) { p.y = (ty + 1) * TILE; p.vy = 0; break; }
+    }
+  }
+}
+
+/* 斜坡吸附：以人物中心所在的格子为准，把脚贴到斜面高度上。
+   上坡会被顶上去，下坡会跟着贴下去，跳起来时不生效。 */
+function slopeSnap(p) {
+  if (p.vy < 0) return;
+  const lv = game.level;
+  const cx = p.x + p.w / 2;
+  const tx = Math.floor(cx / TILE);
+  const localX = clamp(cx - tx * TILE, 0, TILE - 1);
+  const footY = p.y + p.h;
+  const tyBase = Math.floor(footY / TILE);
+  for (let ty = tyBase - 1; ty <= tyBase + 1; ty++) {
+    const t = tileAt(lv, tx, ty);
+    if (!SLOPES.has(t)) continue;
+    const surf = ty * TILE + (t === T.SLOPE_R ? localX : TILE - localX);
+    const d = footY - surf;
+    if (d >= -3 && d <= 14) {
+      p.y = surf - p.h;
+      p.vy = 0;
+      p.onGround = true;
+      return;
+    }
+  }
+}
+
+/* 出水攀爬：在水里贴着池壁按方向键，脚离池沿不到一格就自动爬上去。
+   不然玩家总差那几像素爬不出来，会以为卡死了。 */
+function waterLedgeAssist(p) {
+  const dir = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0)
+            - (keys.has('ArrowLeft')  || keys.has('KeyA') ? 1 : 0);
+  if (!dir) return;
+  const feet = p.y + p.h;
+  const probeX = dir > 0 ? p.x + p.w + 2 : p.x - 2;
+  const tx = Math.floor(probeX / TILE);
+  const ty = Math.floor(feet / TILE);
+  if (!solidAt(game.level, tx, ty)) return;
+  const top = ty * TILE;
+  const gap = feet - top;
+  if (gap > 0 && gap <= 14) {
+    p.y = top - p.h;
+    p.vy = -110;
+    p.onGround = false;
+    p.stretchY = 1.2; p.stretchX = 0.9;
+    burst(p.x + p.w / 2, top, 6, {
+      dir: -Math.PI / 2, spread: 2.0, speed: 80, lift: 30,
+      life: 0.4, size: 1, color: '#a8e0ff', gravity: 380,
+    });
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   关卡流程
+   ═══════════════════════════════════════════════════════════════ */
+function loadLevel(i) {
+  game.levelIndex = i;
+  game.level = buildLevel(LEVELS[i]);
+  game.coinsGot = 0;
+  game.shake = 0;
+  game.introT = 0;
+  game.flame = null;
+  particles.length = 0;
+  player.element = null;
+  respawn(true);
+  introTitleEl.textContent = game.level.name;
+  introSubEl.textContent = '';
+  cam.x = clamp(player.x - W / 2, 0, Math.max(0, game.level.w * TILE - W));
+}
+
+function respawn(full) {
+  const lv = game.level;
+  player.x = lv.spawn.x;
+  player.y = lv.spawn.y;
+  player.vx = 0; player.vy = 0;
+  player.onGround = false; player.coyote = 0; player.jumpBuf = 0;
+  player.stretchY = 1; player.stretchX = 1;
+  player.facing = 1; player.alpha = 1;
+  player.element = null;
+  player.breath = 1;
+  player.inWater = false; player.wasInWater = false;
+  if (full) game.timer = 0;
+}
+
+function startGame(n) {
+  const i = clamp(n | 0, 0, LEVELS.length - 1);
+  game.state = 'play';
+  game.deaths = 0;
+  game.totalTime = 0;
+  loadLevel(i);
+  game.stateTimer = 0;
+}
+
+function killPlayer() {
+  if (game.state !== 'play') return;
+  game.state = 'dying';
+  game.stateTimer = 0;
+  game.deaths++;
+  game.shake = 1;
+  game.flame = null;
+  sfx.die();
+  const e = player.element ? ELEM[player.element] : null;
+  burst(player.x + player.w / 2, player.y + player.h / 2, 20, {
+    speed: 130, life: 0.6, size: 1, color: e ? e.light : '#8ea6c8', gravity: 200,
+  });
+  player.element = null;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   更新
+   ═══════════════════════════════════════════════════════════════ */
+function stepPlayer(dt) {
+  const p = player;
+  const left  = keys.has('ArrowLeft')  || keys.has('KeyA');
+  const right = keys.has('ArrowRight') || keys.has('KeyD');
+  const dir = (right ? 1 : 0) - (left ? 1 : 0);
+
+  // 以身体中心判断是否泡在水里
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+  const inWater = SWIMMABLE.has(tileAt(game.level, Math.floor(cx / TILE), Math.floor(cy / TILE)));
+  p.inWater = inWater;
+
+  if (inWater) {
+    // ── 游泳：慢慢下沉，按住跳跃往上划，水里有阻力
+    if (dir !== 0) { p.vx += dir * ACCEL * 0.55 * dt; p.facing = dir; }
+    else p.vx = approach(p.vx, 0, FRICTION * 0.5 * dt);
+    p.vx = clamp(p.vx, -MAXSPEED * 0.62, MAXSPEED * 0.62);
+
+    p.vy = Math.min(p.vy + GRAVITY * 0.16 * dt, 74);
+    if (jumpHeld) p.vy -= 780 * dt;
+    // 上浮上限要够大，否则出水那一刻的惯性不足以把脚抬过池沿
+    p.vy = Math.max(p.vy, -175);
+
+    // 按一下跳跃 = 蹬一脚水，用来窜出水面
+    if (p.jumpBuf > 0) { p.vy = -175; p.jumpBuf = 0; p.stretchY = 1.25; p.stretchX = 0.85; }
+
+    // 憋气
+    p.breath -= dt / BREATH_TIME;
+    if (p.breath <= 0) { p.breath = 0; killPlayer(); return; }
+
+    if (!p.wasInWater) {
+      burst(cx, p.y + 3, 10, {
+        dir: -Math.PI / 2, spread: 2.2, speed: 110, lift: 40,
+        life: 0.5, size: 1, color: '#a8e0ff', gravity: 420,
+      });
+      sfx.splash();
+    }
+  } else {
+    p.breath = Math.min(1, p.breath + dt / 1.4);   // 出水换气
+    const accel = p.onGround ? ACCEL : AIR_ACCEL;
+    if (dir !== 0) { p.vx += dir * accel * dt; p.facing = dir; }
+    else p.vx = approach(p.vx, 0, FRICTION * dt * (p.onGround ? 1 : 0.35));
+    p.vx = clamp(p.vx, -MAXSPEED, MAXSPEED);
+
+    if (p.jumpBuf > 0 && p.coyote > 0) {
+      p.vy = -JUMP;
+      p.coyote = 0; p.jumpBuf = 0; p.onGround = false;
+      p.stretchY = 1.35; p.stretchX = 0.78;
+      sfx.jump();
+      dust(p.x + p.w / 2, p.y + p.h, 4);
+    }
+    if (!jumpHeld && p.vy < 0) p.vy = Math.max(p.vy, -JUMP * JUMP_CUT);
+    p.vy = Math.min(p.vy + GRAVITY * dt, MAXFALL);
+  }
+  p.wasInWater = inWater;
+
+  p.wasOnGround = p.onGround;
+  p.onGround = false;
+  collideX(p, p.vx * dt);
+  collideY(p, p.vy * dt);
+  slopeSnap(p);
+  if (inWater) waterLedgeAssist(p);
+
+  if (p.onGround) {
+    p.coyote = COYOTE;
+    if (!p.wasOnGround && p.vy >= 0) {
+      p.stretchY = 0.68; p.stretchX = 1.28;
+      dust(p.x + p.w / 2, p.y + p.h, 6);
+      sfx.land();
+    }
+  } else {
+    p.coyote = Math.max(0, p.coyote - dt);
+  }
+
+  p.jumpBuf = Math.max(0, p.jumpBuf - dt);
+  p.stretchY += (1 - p.stretchY) * Math.min(1, dt * 14);
+  p.stretchX += (1 - p.stretchX) * Math.min(1, dt * 14);
+  if (p.onGround && Math.abs(p.vx) > 20) p.walkT += dt * (Math.abs(p.vx) / MAXSPEED) * 2.2;
+  // 掉出关卡
+  if (p.y > game.level.h * TILE + 24) { killPlayer(); return; }
+
+  // 危险地形
+  const tx0 = Math.floor(p.x / TILE), tx1 = Math.floor((p.x + p.w - 0.01) / TILE);
+  const ty0 = Math.floor(p.y / TILE), ty1 = Math.floor((p.y + p.h - 0.01) / TILE);
+  // 站在岩浆上会死；从下面顶到那一格只是撞天花板，不算
+  if (p.onGround) {
+    // 判定收窄：踩进岩浆正中才算，边缘蹭到不算
+    const fy = Math.floor((p.y + p.h + 1) / TILE);
+    const cx = Math.floor((p.x + p.w / 2) / TILE);
+    if (tileAt(game.level, cx, fy) === T.LAVA) { killPlayer(); return; }
+  }
+
+  // 怪物
+  for (const m of game.level.monsters) {
+    if (m.dead) continue;
+    if (overlap({ x: p.x + 1, y: p.y + 2, w: p.w - 2, h: p.h - 2 }, m)) { killPlayer(); return; }
+  }
+
+  // 金币
+  for (const c of game.level.coins) {
+    if (c.taken) continue;
+    if (Math.abs(c.x - (p.x + p.w / 2)) < 12 && Math.abs(c.y - (p.y + p.h / 2)) < 12) {
+      c.taken = true;
+      game.coinsGot++;
+      sfx.coin();
+      burst(c.x, c.y, 8, { speed: 90, life: 0.4, size: 1, color: '#ffd166', gravity: 200 });
+    }
+  }
+
+  // 终点
+  if (overlap(p, game.level.goal) && game.state === 'play') {
+    game.state = 'clear';
+    game.stateTimer = 0;
+    game.totalTime += game.timer;
+    sfx.clear();
+    burst(game.level.goal.x + 8, game.level.goal.y + 8, 22, {
+      speed: 140, life: 0.7, size: 2, color: '#ffb86c', gravity: 120,
+    });
+  }
+}
+
+function updateMonsters(dt) {
+  for (const m of game.level.monsters) {
+    if (m.dead) { m.alpha = Math.max(0, m.alpha - dt * 3); continue; }
+    m.t += dt;
+    m.x += m.dir * 34 * dt;
+    if (m.x < m.minX) { m.x = m.minX; m.dir = 1; }
+    if (m.x + m.w > m.maxX) { m.x = m.maxX - m.w; m.dir = -1; }
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const q = particles[i];
+    q.life += dt;
+    if (q.life >= q.maxLife) { particles.splice(i, 1); continue; }
+    q.vy += q.gravity * dt;
+    q.x += q.vx * dt;
+    q.y += q.vy * dt;
+  }
+}
+
+function updateCamera(dt) {
+  const lv = game.level;
+  const look = clamp(player.vx * 0.22, -18, 18);
+  const target = player.x + player.w / 2 - W / 2 + look;
+  const maxX = Math.max(0, lv.w * TILE - W);
+  cam.x += (clamp(target, 0, maxX) - cam.x) * Math.min(1, dt * 9);
+  cam.x = clamp(cam.x, 0, maxX);
+  game.shake = Math.max(0, game.shake - dt * 3.2);
+}
+
+function update(dt) {
+  game.stateTimer += dt;
+  game.introT += dt;
+  if (player.castFlash > 0) player.castFlash = Math.max(0, player.castFlash - dt * 3);
+
+  if (game.state === 'title') {
+    updateParticles(dt);
+    syncUI();
+    return;
+  }
+
+  if (game.state === 'play') {
+    game.timer += dt;
+    stepPlayer(dt);
+    updateMonsters(dt);
+    updateFlame(dt);
+  } else if (game.state === 'dying') {
+    player.alpha = Math.max(0, 1 - game.stateTimer / 0.25);
+    if (game.stateTimer > 0.42) {
+      respawn(true);
+      game.state = 'play';
+      game.stateTimer = 0;
+      player.alpha = 1;
+    }
+  } else if (game.state === 'clear') {
+    if (game.stateTimer > 1.0) {
+      if (game.levelIndex + 1 < LEVELS.length) {
+        loadLevel(game.levelIndex + 1);
+        game.state = 'play';
+        game.stateTimer = 0;
+      } else {
+        game.state = 'win';
+        game.stateTimer = 0;
+      }
+    }
+  } else if (game.state === 'win') {
+    if (keys.has('KeyR')) { game.state = 'title'; game.stateTimer = 0; }
+  }
+
+  if (game.state !== 'dying') player.alpha = 1;
+  updateParticles(dt);
+  updateCamera(dt);
+  syncUI();
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   UI 同步
+   画布只有 320 像素宽，在上面写字再放大一定是糊的。
+   所以所有文字都走 DOM，画布只管图形。
+   ═══════════════════════════════════════════════════════════════ */
+const uiCache = { prompt: '', slot: '', intro: null, hud: '', title: null, banner: '' };
+
+function mmss(t) {
+  const m = Math.floor(t / 60), s = Math.floor(t % 60);
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+function syncUI() {
+  // ── 顶部 HUD
+  const lv = game.level;
+  const hudKey = [game.state, game.levelIndex, game.coinsGot, lv ? lv.coins.length : 0,
+                  Math.floor(game.timer), game.deaths].join('|');
+  if (uiCache.hud !== hudKey) {
+    uiCache.hud = hudKey;
+    hudLvEl.textContent = 'LV ' + String(game.levelIndex + 1).padStart(2, '0');
+    hudCoinEl.textContent = game.coinsGot + '/' + (lv ? lv.coins.length : 0);
+    hudTimeEl.textContent = mmss(game.timer);
+    hudDeathEl.textContent = 'D ' + game.deaths;
+    const on = game.state === 'play' || game.state === 'dying' || game.state === 'clear';
+    hudEl.classList.toggle('on', on);
+  }
+
+  // ── 元素槽
+  const el = player.element;
+  const slotKey = el || 'none';
+  if (uiCache.slot !== slotKey) {
+    uiCache.slot = slotKey;
+    if (el) {
+      slotEl.classList.add('on');
+      slotEl.style.setProperty('--c', ELEM[el].color);
+      slotNameEl.textContent = ELEM[el].name;
+    } else {
+      slotEl.classList.remove('on');
+      slotEl.style.removeProperty('--c');
+      slotNameEl.textContent = '空';
+    }
+  }
+
+  // ── 底部提示
+  let key = '', txt = '', act = '';
+  if (game.state === 'play') {
+    if (player.element === 'fire') {
+      // 火是朝前喷的，只要带在身上就能喷
+      key = 'Q';
+      txt = '火 · 喷火';
+      act = flameWouldHit() ? '焚烧' : '';
+    } else {
+      const tg = player.element ? castTarget() : null;
+      if (tg) {
+        key = 'Q';
+        txt = ELEM[player.element].name + '·' + TARGET_NAME[tg.kind];
+        act = tg.label;
+      } else {
+        const src = nearestSource();
+        // 已经拿着同种元素时不再重复提示，免得刷屏
+        if (src && src.kind !== player.element) {
+          key = 'E';
+          txt = '汲取' + ELEM[src.kind].name;
+        }
+      }
+    }
+  }
+  const promptKey = key + '|' + txt + '|' + act;
+  if (uiCache.prompt !== promptKey) {
+    uiCache.prompt = promptKey;
+    if (key) {
+      promptKeyEl.textContent = key;
+      promptTextEl.textContent = txt;
+      promptActEl.textContent = act ? '→ ' + act : '';
+      promptEl.classList.add('show');
+    } else {
+      promptEl.classList.remove('show');
+    }
+  }
+
+  // ── 开场字幕：只显示关卡名
+  const showIntro = game.introT < 2.6 && game.state !== 'title';
+  if (uiCache.intro !== showIntro) {
+    uiCache.intro = showIntro;
+    introEl.classList.toggle('show', showIntro);
+  }
+
+  // ── 标题画面
+  const onTitle = game.state === 'title';
+  if (uiCache.title !== onTitle) {
+    uiCache.title = onTitle;
+    titleEl.classList.toggle('on', onTitle);
+  }
+
+  // ── 过关 / 通关
+  const bannerKey = (game.state === 'clear' || game.state === 'win') ? game.state : '';
+  if (uiCache.banner !== bannerKey) {
+    uiCache.banner = bannerKey;
+    bannerEl.classList.toggle('on', !!bannerKey);
+    const win = game.state === 'win';
+    bannerEl.classList.toggle('win', win);
+    bannerEl.classList.toggle('clear', !win);
+    if (bannerKey) {
+      bannerTitleEl.textContent = win ? 'ALL CLEAR' : 'LEVEL CLEAR';
+      bannerSubEl.textContent = win
+        ? '总用时 ' + tformat(game.totalTime) + '　死亡 ' + game.deaths + ' 次　按 R 回到标题'
+        : tformat(game.timer) + '　金币 ' + game.coinsGot + '/' + game.level.coins.length;
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   渲染
+   ═══════════════════════════════════════════════════════════════ */
+const stars = [];
+for (let i = 0; i < 90; i++) {
+  stars.push({
+    x: Math.random() * W * 3, y: Math.random() * H * 0.7,
+    s: Math.random() < 0.15 ? 2 : 1, a: 0.25 + Math.random() * 0.55,
+    tw: Math.random() * 6.28,
+  });
+}
+
+const PLAYER_ART = [
+  '..111111..',
+  '.11111111.',
+  '1111111111',
+  '1133113311',
+  '1144114411',
+  '1111111111',
+  '1222112221',
+  '1111111111',
+  '1111111111',
+  '.11111111.',
+  '.12222221.',
+  '..222222..',
+  '..11..11..',
+  '..11..11..',
+];
+
+function playerPalette() {
+  switch (player.element) {
+    case 'fire':  return { 1: '#ffb066', 2: '#b03c0d', 3: '#ffffff', 4: '#2a0f05' };
+    case 'water': return { 1: '#8fd4ff', 2: '#16588f', 3: '#ffffff', 4: '#06172a' };
+    case 'wood':  return { 1: '#b0e87c', 2: '#2a6b31', 3: '#ffffff', 4: '#0a2010' };
+    default:      return { 1: '#9db0cd', 2: '#3c4a6b', 3: '#f2f7ff', 4: '#0c1424' };
+  }
+}
+
+function drawSky(t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#070a14');
+  g.addColorStop(0.5, '#101528');
+  g.addColorStop(1, '#1a1730');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  for (const s of stars) {
+    const x = ((s.x - cam.x * 0.1) % (W * 3) + W * 3) % (W * 3);
+    if (x > W) continue;
+    const tw = 0.5 + 0.5 * Math.sin(t * 2 + s.tw);
+    ctx.globalAlpha = s.a * (0.45 + 0.55 * tw);
+    ctx.fillStyle = '#cbd8ff';
+    ctx.fillRect(Math.round(x), Math.round(s.y), s.s, s.s);
+  }
+  ctx.globalAlpha = 1;
+
+  const mx = 258 - cam.x * 0.05;
+  ctx.fillStyle = '#e8eeff';
+  ctx.beginPath(); ctx.arc(mx, 30, 12, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = '#101528';
+  ctx.beginPath(); ctx.arc(mx - 6, 26, 10, 0, 6.2832); ctx.fill();
+}
+
+function hills(offset, baseY, color, amp, freq) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 8) {
+    const wx = x + offset;
+    const y = baseY - Math.sin(wx * freq) * amp - Math.sin(wx * freq * 2.3) * amp * 0.4;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W, H);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/* ── 各类瓦片 ── */
+function drawGround(x, y, tx, ty, lv) {
+  const up = solidAt(lv, tx, ty - 1);
+  ctx.fillStyle = up ? '#2b3150' : '#343b5e';
+  ctx.fillRect(x, y, TILE, TILE);
+  const h = ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
+  ctx.fillStyle = up ? '#272d4a' : '#303758';
+  ctx.fillRect(x + (h & 7) + 1, y + ((h >> 3) & 7) + 1, 3, 1);
+  ctx.fillRect(x + ((h >> 6) & 7) + 1, y + ((h >> 9) & 7) + 1, 1, 2);
+  const upT = tileAt(lv, tx, ty - 1);
+  if (!solidAt(lv, tx, ty - 1) && !SLOPES.has(upT) && !SWIMMABLE.has(upT) && !DEADLY.has(upT)) {
+    ctx.fillStyle = '#3f8f6d'; ctx.fillRect(x, y, TILE, 4);
+    ctx.fillStyle = '#57c08f'; ctx.fillRect(x, y, TILE, 2);
+    ctx.fillStyle = '#7ee0ae'; ctx.fillRect(x, y, TILE, 1);
+    ctx.fillStyle = '#57c08f';
+    ctx.fillRect(x + 3, y + 4, 1, 1 + (h % 3));
+    ctx.fillRect(x + 10, y + 4, 1, 1 + ((h >> 4) % 3));
+  }
+  ctx.fillStyle = '#1b2140';
+  if (!solidAt(lv, tx - 1, ty)) ctx.fillRect(x, y, 1, TILE);
+  if (!solidAt(lv, tx + 1, ty)) ctx.fillRect(x + TILE - 1, y, 1, TILE);
+  if (!solidAt(lv, tx, ty + 1)) ctx.fillRect(x, y + TILE - 1, TILE, 1);
+}
+
+function drawRock(x, y, tx, ty, lv) {
+  ctx.fillStyle = '#3a3550';
+  ctx.fillRect(x, y, TILE, TILE);
+  const h = ((tx * 2654435761) ^ (ty * 40503)) >>> 0;
+  ctx.fillStyle = '#332e47';
+  ctx.fillRect(x + (h & 7) + 1, y + ((h >> 4) & 7) + 1, 4, 2);
+  ctx.fillRect(x + ((h >> 8) & 7) + 1, y + ((h >> 12) & 7) + 2, 2, 3);
+  ctx.fillStyle = '#4a4463';
+  ctx.fillRect(x + 2, y + 2, 3, 1);
+  // 只有朝上、且不是贴着画面顶端时，才有一条冷却的岩面
+  if (ty > 0 && !solidAt(lv, tx, ty - 1)) {
+    ctx.fillStyle = '#4a4463'; ctx.fillRect(x, y, TILE, 2);
+    ctx.fillStyle = '#6a627f'; ctx.fillRect(x, y, TILE, 1);
+    // 余温：还没完全凉透的裂纹
+    ctx.fillStyle = '#b04a1a';
+    ctx.fillRect(x + 2, y + 1, 2, 1);
+    ctx.fillRect(x + 9, y + 1, 3, 1);
+  }
+  ctx.fillStyle = '#241f35';
+  if (!solidAt(lv, tx - 1, ty)) ctx.fillRect(x, y, 1, TILE);
+  if (!solidAt(lv, tx + 1, ty)) ctx.fillRect(x + TILE - 1, y, 1, TILE);
+  if (!solidAt(lv, tx, ty + 1)) ctx.fillRect(x, y + TILE - 1, TILE, 1);
+}
+
+function drawLava(x, y, tx, ty, lv, t) {
+  // 下面是实心地面 = 这是个池子，只画半格深，下半格画成池底
+  const half = TILE;
+  ctx.fillStyle = '#5e1505';
+  ctx.fillRect(x, y, TILE, half);
+  ctx.fillStyle = '#a82d09';
+  ctx.fillRect(x, y + 2, TILE, Math.max(2, half - 4));
+  const wob = Math.sin(t * 3 + x * 0.35) * 1.2;
+  ctx.fillStyle = '#e2531c';
+  ctx.fillRect(x, y + Math.min(2 + wob, half - 4), TILE, Math.min(6, half - 2));
+  ctx.fillStyle = '#ff8a3d';
+  ctx.fillRect(x, y + 1, TILE, 3);
+  ctx.fillStyle = '#ffd166';
+  ctx.fillRect(x + 1, y + 1, TILE - 2, 1);
+
+  // 底部岩壳：岩浆是实心块，得有个看得到的底座
+  ctx.fillStyle = '#3d1709';
+  ctx.fillRect(x, y + 12, TILE, 4);
+  ctx.fillStyle = '#24100a';
+  ctx.fillRect(x, y + 15, TILE, 1);
+  // 气泡
+  for (let i = 0; i < 2; i++) {
+    const ph = (t * 0.7 + i * 0.5 + x * 0.1) % 1;
+    const bx = x + 3 + i * 7 + Math.sin(t * 2 + i) * 1.5;
+    const by = y + 11 - ph * 6;
+    ctx.globalAlpha = 0.85 * (1 - ph);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fillRect(Math.round(bx), Math.round(by), 2, 2);
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* 水：可以进去游，但憋气条会掉 */
+function drawWater(x, y, tx, ty, lv, t) {
+  const above = tileAt(lv, tx, ty - 1);
+  const below = tileAt(lv, tx, ty + 1);
+  // 上方是水/浮萍/斜坡都算"在水下"，不画水面
+  const submerged = above === T.WATER || above === T.LILY || SLOPES.has(above);
+  const isBottom = below !== T.WATER && below !== T.LILY;
+  const half = isBottom;
+
+  // 整列水体用同一个颜色 —— 否则两格深的水会被分成上下两块，看着像多出来一截
+  ctx.fillStyle = '#1c5c80';
+  ctx.fillRect(x, y, TILE, half ? 8 : TILE);
+
+  if (!submerged) {
+    // 水面只在整片水最上面那一层
+    const wob = Math.round(Math.sin(t * 2.4 + x * 0.28));
+    ctx.fillStyle = '#4fb8e8';
+    ctx.fillRect(x, y + wob, TILE, 3);
+    ctx.fillStyle = '#bfeaff';
+    ctx.fillRect(x + 2 + Math.round(Math.sin(t * 2 + x * 0.4) * 2), y + wob, 5, 1);
+    ctx.fillRect(x + 11, y + wob + 1, 2, 1);
+  } else {
+    const ph = Math.sin(t * 1.1 + x * 0.7 + y * 0.5);
+    if (ph > 0.5) {
+      ctx.globalAlpha = 0.1;
+      ctx.fillStyle = '#bfeaff';
+      ctx.fillRect(x + 4, y + 6, 3, 1);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // 池底那格：下面是实心就做成半格浅池，下半格画成池底
+  if (isBottom) {
+    // 下半格画成池底：水池是"挖在地面里的一道浅水"，不会凸出去
+    ctx.fillStyle = '#2a3350';
+    ctx.fillRect(x, y + 8, TILE, 8);
+    ctx.fillStyle = '#123a55';
+    ctx.fillRect(x, y + 8, TILE, 1);
+  }
+}
+
+/* 无底水坑：看着是水，但一路往下没有底，掉进去就掉出世界 */
+function drawVoid(x, y, tx, ty, lv, t) {
+  // 上方是同样的水（或浮萍）就算还在水下，不画水面
+  let d = 0;
+  while (d < 5) {
+    const up = tileAt(lv, tx, ty - d - 1);
+    if (up !== T.VOID && up !== T.LILY) break;
+    d++;
+  }
+  const bands = ['#1b5f84', '#14496a', '#0d3350', '#072032', '#04101a', '#02060c'];
+  ctx.fillStyle = bands[Math.min(d, bands.length - 1)];
+  ctx.fillRect(x, y, TILE, TILE);
+
+  if (d === 0) {
+    const wob = Math.round(Math.sin(t * 2.4 + x * 0.28));
+    ctx.fillStyle = '#3fa2cc';
+    ctx.fillRect(x, y + wob, TILE, 3);
+    ctx.fillStyle = '#9ad9f0';
+    ctx.fillRect(x + 2 + Math.round(Math.sin(t * 2 + x * 0.4) * 2), y + wob, 5, 1);
+    ctx.fillRect(x + 11, y + wob + 1, 2, 1);
+  } else if (d < 3) {
+    const ph = Math.sin(t * 0.9 + x * 0.6 + y * 0.4);
+    if (ph > 0.7) {
+      ctx.globalAlpha = 0.08;
+      ctx.fillStyle = '#bfeaff';
+      ctx.fillRect(x + 5, y + 5, 3, 1);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // 靠岸的一侧压一条暗边
+  if (tileAt(lv, tx - 1, ty) !== T.VOID) {
+    ctx.fillStyle = '#0a1b2a';
+    ctx.fillRect(x, y, 1, TILE);
+  }
+  if (tileAt(lv, tx + 1, ty) !== T.VOID) {
+    ctx.fillStyle = '#0a1b2a';
+    ctx.fillRect(x + TILE - 1, y, 1, TILE);
+  }
+}
+
+/* 斜坡：一列一列画出坡面 */
+function drawSlope(x, y, type) {
+  const down = type === T.SLOPE_R;
+  for (let i = 0; i < TILE; i++) {
+    const top = down ? i : TILE - 1 - i;
+    ctx.fillStyle = top === 0 ? '#343b5e' : '#2f3653';
+    ctx.fillRect(x + i, y + top, 1, TILE - top);
+    ctx.fillStyle = '#3f8f6d';
+    ctx.fillRect(x + i, y + top, 1, Math.min(3, TILE - top));
+    ctx.fillStyle = '#57c08f';
+    ctx.fillRect(x + i, y + top, 1, 1);
+  }
+}
+
+function drawTree(x, y, tx, ty, lv) {
+  const above = tileAt(lv, tx, ty - 1) === T.TREE;
+  // 树干
+  ctx.fillStyle = '#5c3a24';
+  ctx.fillRect(x + 5, y + (above ? 0 : 9), 6, above ? TILE : 7);
+  ctx.fillStyle = '#8a5f3a';
+  ctx.fillRect(x + 6, y + (above ? 0 : 9), 3, above ? TILE : 7);
+  ctx.fillStyle = '#a9805a';
+  ctx.fillRect(x + 6, y + (above ? 0 : 9), 1, above ? TILE : 7);
+  if (!above) {
+    // 树冠：外深内浅，边角收一点，做出圆的轮廓
+    ctx.fillStyle = '#1f4f27';
+    ctx.fillRect(x + 3, y, 10, 2);
+    ctx.fillRect(x + 1, y + 2, 14, 6);
+    ctx.fillRect(x + 3, y + 8, 10, 2);
+    ctx.fillStyle = '#2f7a35';
+    ctx.fillRect(x + 3, y + 1, 10, 1);
+    ctx.fillRect(x + 2, y + 2, 12, 5);
+    ctx.fillRect(x + 4, y + 7, 8, 1);
+    ctx.fillStyle = '#6ec96b';
+    ctx.fillRect(x + 4, y + 2, 7, 3);
+    ctx.fillStyle = '#b3e88a';
+    ctx.fillRect(x + 5, y + 2, 4, 2);
+  } else {
+    // 中段枝叶
+    ctx.fillStyle = '#2f7a35';
+    ctx.fillRect(x + 2, y + 4, 4, 3);
+    ctx.fillRect(x + 10, y + 9, 4, 3);
+  }
+}
+
+function drawStump(x, y) {
+  ctx.fillStyle = '#3a2517';
+  ctx.fillRect(x + 4, y + 10, 8, 5);
+  ctx.fillStyle = '#5c3a24';
+  ctx.fillRect(x + 5, y + 9, 6, 3);
+  ctx.fillStyle = '#7a5233';
+  ctx.fillRect(x + 6, y + 8, 4, 2);
+}
+
+function drawLily(x, y) {
+  // 浮萍漂在水面上，下面是那片无底的水
+  ctx.fillStyle = '#1b5f84';
+  ctx.fillRect(x, y, TILE, TILE);
+  ctx.fillStyle = '#143f5c';
+  ctx.fillRect(x, y + 9, TILE, TILE - 9);
+  // 叶片：外圈深、内圈亮，做出圆一点的形状
+  ctx.fillStyle = '#1f4f27';
+  ctx.fillRect(x + 3, y + 1, 10, 8);
+  ctx.fillRect(x + 1, y + 3, 14, 4);
+  ctx.fillStyle = '#2f7a35';
+  ctx.fillRect(x + 3, y + 2, 10, 6);
+  ctx.fillRect(x + 2, y + 3, 12, 4);
+  ctx.fillStyle = '#6ec96b';
+  ctx.fillRect(x + 4, y + 2, 7, 3);
+  ctx.fillStyle = '#b3e88a';
+  ctx.fillRect(x + 5, y + 2, 3, 1);
+  // 缺口
+  ctx.fillStyle = '#16406a';
+  ctx.fillRect(x + 12, y + 5, 3, 2);
+}
+
+function drawTiles(t) {
+  const lv = game.level;
+  const t0 = Math.max(0, Math.floor(cam.x / TILE) - 1);
+  const t1 = Math.min(lv.w - 1, Math.ceil((cam.x + W) / TILE) + 1);
+  for (let ty = 0; ty < lv.h; ty++) {
+    for (let tx = t0; tx <= t1; tx++) {
+      const type = lv.grid[ty * lv.w + tx];
+      if (type === T.EMPTY) continue;
+      const x = tx * TILE, y = ty * TILE;
+      switch (type) {
+        case T.GROUND: drawGround(x, y, tx, ty, lv); break;
+        case T.ROCK:   drawRock(x, y, tx, ty, lv); break;
+        case T.TREE:   drawTree(x, y, tx, ty, lv); break;
+        case T.STUMP:  drawStump(x, y); break;
+        case T.LAVA:   drawLava(x, y, tx, ty, lv, t); break;
+        case T.WATER:  drawWater(x, y, tx, ty, lv, t); break;
+        case T.VOID:   drawVoid(x, y, tx, ty, lv, t); break;
+        case T.LILY:   drawLily(x, y); break;
+        case T.SLOPE_R:
+        case T.SLOPE_L: drawSlope(x, y, type); break;
+      }
+    }
+  }
+}
+
+function drawCoins(t) {
+  for (const c of game.level.coins) {
+    if (c.taken) continue;
+    if (c.x < cam.x - 20 || c.x > cam.x + W + 20) continue;
+    const spin = Math.abs(Math.cos(t * 2.2 + c.t));
+    const w = Math.max(3, Math.round(8 * (0.4 + 0.6 * spin)));
+    const bob = Math.sin(t * 2.4 + c.t) * 1.5;
+    const x = Math.round(c.x - w / 2), y = Math.round(c.y - 4 + bob);
+    ctx.fillStyle = '#c98c1e'; ctx.fillRect(x, y + 1, w, 7);
+    ctx.fillStyle = '#ffd166'; ctx.fillRect(x, y, w, 7);
+    if (w > 3) { ctx.fillStyle = '#fff3b0'; ctx.fillRect(x + 1, y + 1, Math.max(1, w - 4), 2); }
+  }
+}
+
+function drawGoal(t) {
+  const lv = game.level;
+  const gx = lv.goal.x + 7, gy = lv.goal.y;
+  ctx.fillStyle = '#3d3350'; ctx.fillRect(gx, gy - 26, 2, 42);
+  ctx.fillStyle = '#5a4a70'; ctx.fillRect(gx, gy - 26, 1, 42);
+  const wave = Math.sin(t * 4) * 2;
+  ctx.fillStyle = '#ff8a5c';
+  ctx.beginPath();
+  ctx.moveTo(gx + 2, gy - 25);
+  ctx.lineTo(gx + 15, gy - 20 + wave);
+  ctx.lineTo(gx + 2, gy - 13);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffb08a'; ctx.fillRect(gx + 2, gy - 25, 4, 2);
+  ctx.fillStyle = '#ffe9a8'; ctx.fillRect(gx, gy - 28, 2, 2);
+}
+
+function drawMonster(m) {
+  if (m.alpha <= 0.01) return;
+  const bob = Math.sin(m.t * 5 + m.seed) * 1.2;
+  const x = Math.round(m.x), y = Math.round(m.y + bob);
+  ctx.globalAlpha = m.alpha;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(x + 2, m.y + m.h - 2, 12, 2);
+  ctx.fillStyle = '#3d1247';
+  ctx.fillRect(x + 3, y + 7, 10, m.h - 7);
+  ctx.fillStyle = '#5b1f6b';
+  ctx.fillRect(x + 2, y + 5, 12, m.h - 8);
+  ctx.fillStyle = '#8b3fa8';
+  ctx.fillRect(x + 3, y + 3, 10, m.h - 12);
+  ctx.fillStyle = '#b566d0';
+  ctx.fillRect(x + 4, y + 2, 8, 5);
+  // 触须
+  ctx.fillStyle = '#5b1f6b';
+  ctx.fillRect(x + 1, y + 9, 2, 4);
+  ctx.fillRect(x + 13, y + 9, 2, 4);
+  // 眼睛
+  ctx.fillStyle = '#f4e9ff';
+  ctx.fillRect(x + 4, y + 8, 3, 3);
+  ctx.fillRect(x + 9, y + 8, 3, 3);
+  ctx.fillStyle = '#20062b';
+  const look = m.dir > 0 ? 1 : 0;
+  ctx.fillRect(x + 5 + look, y + 9, 2, 2);
+  ctx.fillRect(x + 10 + look, y + 9, 2, 2);
+  // 嘴
+  ctx.fillStyle = '#20062b';
+  ctx.fillRect(x + 5, y + 14, 6, 2);
+  ctx.fillStyle = '#f4e9ff';
+  ctx.fillRect(x + 6, y + 14, 1, 1);
+  ctx.fillRect(x + 9, y + 14, 1, 1);
+  ctx.globalAlpha = 1;
+}
+
+function drawPlayer(t) {
+  const p = player;
+  if (p.alpha <= 0.01) return;
+  const colors = playerPalette();
+  const flip = p.facing < 0;
+  const bob = (p.onGround && Math.abs(p.vx) > 20) ? Math.sin(p.walkT * 6.2832) : 0;
+
+  ctx.save();
+  ctx.globalAlpha = p.alpha;
+  ctx.translate(Math.round(p.x + p.w / 2), Math.round(p.y + p.h));
+  ctx.scale(p.stretchX * (flip ? -1 : 1), p.stretchY);
+  ctx.translate(-p.w / 2, -p.h);
+  for (let r = 0; r < PLAYER_ART.length; r++) {
+    const row = PLAYER_ART[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      if (ch === '.') continue;
+      const col = colors[ch];
+      if (!col) continue;
+      ctx.fillStyle = col;
+      ctx.fillRect(c + bob * 0.5, r, 1, 1);
+    }
+  }
+  ctx.restore();
+
+  // 携带元素时的环绕光点
+  if (p.element) {
+    const e = ELEM[p.element];
+    for (let i = 0; i < 3; i++) {
+      const a = t * 2.4 + i * 2.09;
+      const ox = Math.cos(a) * 11;
+      const oy = Math.sin(a) * 5 - 7;
+      ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 6 + i);
+      ctx.fillStyle = i === 0 ? e.light : e.color;
+      ctx.fillRect(Math.round(p.x + p.w / 2 + ox), Math.round(p.y + p.h / 2 + oy), 2, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* 喷出来的火舌：三层方块叠出火的层次（暗红外焰 → 橙色中层 → 亮黄内核） */
+function drawFlame(t) {
+  const f = game.flame;
+  if (!f) return;
+  const age = f.t / FLAME_LIFE;
+  const fade = clamp(age > 0.66 ? 1 - (age - 0.66) / 0.34 : 1, 0, 1);
+  const mx = f.x + f.dir * 6;
+  const my = f.y;
+
+  const layers = [
+    { color: '#a8330a', n: 12, w: 1.00, a: 0.42 },
+    { color: '#ff7a2d', n: 14, w: 0.74, a: 0.85 },
+    { color: '#ffd166', n: 10, w: 0.46, a: 0.95 },
+    { color: '#fff6d8', n: 6,  w: 0.22, a: 1.00 },
+  ];
+  for (const L of layers) {
+    for (let i = 0; i < L.n; i++) {
+      const k = (i + 0.5) / L.n;
+      const along = 4 + (f.reach - 4) * k;
+      const spread = (3.5 + along * 0.30) * L.w;
+      // 抖动和长度挂钩但封顶，不然末端会散成一团沙
+      const wob = Math.sin(t * 21 + i * 1.7 + L.n * 0.7) * Math.min(spread * 0.5, 4);
+      const rise = k * k * 5;                      // 火苗末端往上飘
+      const size = Math.max(1, Math.round((4.2 - k * 2.4) * (0.65 + L.w * 0.5)));
+      ctx.globalAlpha = fade * L.a * (1 - k * 0.25);
+      ctx.fillStyle = L.color;
+      ctx.fillRect(Math.round(mx + f.dir * along) - size,
+                   Math.round(my + wob - rise) - size, size * 2, size * 2);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* 憋气条：浮在头顶，只有不满的时候才显示 */
+function drawBreathBar() {
+  const p = player;
+  if (p.breath >= 0.999) return;
+  const w = 16, h = 3;
+  const x = Math.round(p.x + p.w / 2 - w / 2);
+  const y = Math.round(p.y - 9);
+  ctx.fillStyle = 'rgba(4,8,16,0.85)';
+  ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+  const k = clamp(p.breath, 0, 1);
+  ctx.fillStyle = k > 0.5 ? '#7fe6f2' : k > 0.22 ? '#ffd166' : '#ff5c5c';
+  ctx.fillRect(x, y, Math.round(w * k), h);
+  if (k < 0.22 && Math.sin(elapsed * 20) > 0) {
+    ctx.fillStyle = '#ff9b9b';
+    ctx.fillRect(x, y, Math.round(w * k), h);
+  }
+}
+
+function drawParticles() {
+  for (const q of particles) {
+    const k = 1 - q.life / q.maxLife;
+    ctx.globalAlpha = Math.max(0, k);
+    ctx.fillStyle = q.color;
+    const s = Math.max(1, Math.round(q.size * (0.5 + k * 0.5)));
+    ctx.fillRect(Math.round(q.x), Math.round(q.y), s, s);
+  }
+  ctx.globalAlpha = 1;
+}
+
+
+
+function tformat(t) {
+  const m = Math.floor(t / 60), s = Math.floor(t % 60), cs = Math.floor((t * 100) % 100);
+  return (m > 0 ? m + ':' : '') + String(s).padStart(2, '0') + '.' + String(cs).padStart(2, '0');
+}
+
+
+
+
+
+
+
+function render(t) {
+  ctx.save();
+  if (game.shake > 0) {
+    const m = game.shake * 4;
+    ctx.translate(Math.round((Math.random() - 0.5) * m), Math.round((Math.random() - 0.5) * m));
+  }
+
+  drawSky(t);
+
+  if (game.level) {
+    hills(cam.x * 0.25, 150, '#141a2e', 30, 0.010);
+    hills(cam.x * 0.5, 162, '#1b2240', 24, 0.017);
+
+    ctx.save();
+    ctx.translate(-Math.round(cam.x), 0);
+    drawTiles(t);
+    drawCoins(t);
+    drawGoal(t);
+    for (const m of game.level.monsters) drawMonster(m);
+    if (game.state !== 'title' && game.state !== 'win') { drawPlayer(t); drawFlame(t); drawBreathBar(); }
+    drawParticles();
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+
+  const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.98);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.45)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   输入 & 主循环
+   ═══════════════════════════════════════════════════════════════ */
+const keys = new Set();
+let jumpHeld = false;
+const JUMP_KEYS = ['Space', 'KeyW', 'ArrowUp', 'KeyZ', 'KeyJ'];
+
+addEventListener('keydown', (e) => {
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  keys.add(e.code);
+  audio();
+
+  // ── 标题画面：选关 ──
+  if (game.state === 'title') {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { setTitleSel(game.titleSel - 1); return; }
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') { setTitleSel(game.titleSel + 1); return; }
+    const dm = /^Digit([1-9])$/.exec(e.code);
+    if (dm) {
+      const n = +dm[1] - 1;
+      if (n < LEVELS.length) { setTitleSel(n); startGame(n); }
+      return;
+    }
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyJ') {
+      startGame(game.titleSel);
+      return;
+    }
+    if (e.code === 'KeyR') return;
+  }
+
+  if (JUMP_KEYS.includes(e.code)) {
+    jumpHeld = true;
+    player.jumpBuf = JUMP_BUF;
+  }
+  if (e.code === 'KeyE' && game.state === 'play') doAbsorb();
+  if (e.code === 'KeyQ' && game.state === 'play') doCast();
+
+  if (e.code === 'KeyR') {
+    if (game.state === 'win' || game.state === 'title') {
+      game.state = 'title'; game.stateTimer = 0;
+    } else {
+      loadLevel(game.levelIndex);
+      game.state = 'play';
+      game.stateTimer = 0;
+    }
+  }
+  if (e.code === 'KeyM') {
+    muted = !muted;
+    if (!muted) tone(660, 0.06, 'square', 0.04);
+  }
+});
+
+addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (JUMP_KEYS.includes(e.code)) jumpHeld = false;
+});
+addEventListener('blur', () => { keys.clear(); jumpHeld = false; });
+
+const STEP = 1 / 120;
+let acc = 0, last = 0;
+
+function frame(now) {
+  if (!last) last = now;
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.25) dt = 0.25;
+  elapsed += dt;
+  acc += dt;
+  let guard = 0;
+  while (acc >= STEP && guard++ < 8) { update(STEP); acc -= STEP; }
+  render(elapsed);
+  requestAnimationFrame(frame);
+}
+
+resize();
+loadLevel(0);
+game.state = 'title';
+setTitleSel(0);
+syncUI();
+requestAnimationFrame(frame);
+
+/* ?lv=3 直接进第 3 关（1 起算），调关卡时用 */
+if (typeof location !== 'undefined' && location.search) {
+  const m = /[?&]lv=(\d+)/.exec(location.search);
+  if (m) {
+    const n = clamp(+m[1] - 1, 0, LEVELS.length - 1);
+    setTitleSel(n);
+    startGame(n);
+  }
+}
+
+/* 调试出口（测试用，不影响游戏） */
+window.__G = { game, player, LEVELS, T, TILE, levelToAscii, buildLevel, doAbsorb, doCast,
+               nearestSource, castTarget, flameWouldHit };
+})();
+</script>
+</body>
+</html>
